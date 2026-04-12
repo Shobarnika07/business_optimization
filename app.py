@@ -4,184 +4,307 @@ import numpy as np
 import pickle
 import plotly.express as px
 import plotly.graph_objects as go
+from datetime import datetime
 
-# Load model and encoder
 with open('model.pkl', 'rb') as f:
     model = pickle.load(f)
 with open('encoder.pkl', 'rb') as f:
     le = pickle.load(f)
 
-st.set_page_config(
-    page_title="Business Optimizer",
-    page_icon="📊",
-    layout="wide"
-)
-
-# ── Header ──
+st.set_page_config(page_title="Business Optimizer", page_icon="📊", layout="wide")
 st.title("Business Optimization with Technology")
-st.markdown("**AI-powered inefficiency detector — identify which departments need optimization**")
+st.markdown("**Enter your real business data and get instant AI-powered optimization report**")
 st.markdown("---")
 
-# ── Sidebar ──
-st.sidebar.header("Department Input")
+tab1, tab2, tab3 = st.tabs(["Enter Business Data", "View Results and Report", "ROI Calculator"])
 
-department = st.sidebar.selectbox(
-    "Department", ['Sales', 'HR', 'Operations', 'IT', 'Finance']
-)
-employees         = st.sidebar.slider("Number of Employees",      5,   100, 30)
-monthly_revenue   = st.sidebar.slider("Monthly Revenue (₹)",      50000, 500000, 200000, step=5000)
-monthly_expenses  = st.sidebar.slider("Monthly Expenses (₹)",     30000, 400000, 150000, step=5000)
-overtime_hours    = st.sidebar.slider("Overtime Hours/Month",      0,   200, 50)
-process_errors    = st.sidebar.slider("Process Errors/Month",      0,   50,  10)
-customer_complaints = st.sidebar.slider("Customer Complaints",     0,   30,  5)
-tech_tools_used   = st.sidebar.slider("Tech Tools Used",           1,   10,  3)
+with tab1:
+    st.subheader("Enter Your Business Department Details")
+    st.info("Fill all fields below and click Analyze.")
 
-profit_margin = (monthly_revenue - monthly_expenses) / monthly_revenue * 100
+    col1, col2 = st.columns(2)
 
-dept_enc = le.transform([department])[0]
+    with col1:
+        company_name = st.text_input("Company Name", placeholder="e.g. ABC Pvt Ltd")
+        manager_name = st.text_input("Manager Name", placeholder="e.g. Ravi Kumar")
+        department = st.selectbox("Department", ['Sales', 'HR', 'Operations', 'IT', 'Finance'])
+        employees = st.number_input("Number of Employees", min_value=1, max_value=10000, value=20)
+        monthly_revenue = st.number_input("Monthly Revenue (Rs)", min_value=0, max_value=100000000, value=500000, step=10000)
 
-input_df = pd.DataFrame([{
-    'department_enc':     dept_enc,
-    'employees':          employees,
-    'monthly_revenue':    monthly_revenue,
-    'monthly_expenses':   monthly_expenses,
-    'overtime_hours':     overtime_hours,
-    'process_errors':     process_errors,
-    'customer_complaints': customer_complaints,
-    'tech_tools_used':    tech_tools_used,
-    'profit_margin':      profit_margin
-}])
+    with col2:
+        monthly_expenses = st.number_input("Monthly Expenses (Rs)", min_value=0, max_value=100000000, value=300000, step=10000)
+        overtime_hours = st.number_input("Overtime Hours This Month", min_value=0, max_value=1000, value=40)
+        process_errors = st.number_input("Number of Process Errors", min_value=0, max_value=500, value=5)
+        customer_complaints = st.number_input("Customer Complaints", min_value=0, max_value=500, value=3)
+        tech_tools_used = st.number_input("Number of Tech Tools Used", min_value=0, max_value=50, value=4)
 
-prediction  = model.predict(input_df)[0]
-probability = model.predict_proba(input_df)[0][1]
+    st.markdown("---")
+    analyze = st.button("Analyze My Business Now")
 
-# ── KPI Cards ──
-col1, col2, col3, col4 = st.columns(4)
-col1.metric("Department",        department)
-col2.metric("Profit Margin",     f"{profit_margin:.1f}%")
-col3.metric("Inefficiency Risk", f"{probability*100:.1f}%")
-col4.metric("Monthly Loss Est.", f"₹{int(probability * monthly_expenses * 0.2):,}")
+    if analyze:
+        if company_name == "" or manager_name == "":
+            st.warning("Please enter Company Name and Manager Name.")
+        else:
+            st.session_state['analyzed'] = True
+            st.session_state['data'] = {
+                'company_name': company_name,
+                'manager_name': manager_name,
+                'department': department,
+                'employees': employees,
+                'monthly_revenue': monthly_revenue,
+                'monthly_expenses': monthly_expenses,
+                'overtime_hours': overtime_hours,
+                'process_errors': process_errors,
+                'customer_complaints': customer_complaints,
+                'tech_tools_used': tech_tools_used,
+            }
+            st.success("Analysis complete! Go to View Results and Report tab.")
 
-st.markdown("---")
+with tab2:
+    if 'analyzed' not in st.session_state:
+        st.warning("Please fill the form in Enter Business Data tab first.")
+    else:
+        d = st.session_state['data']
 
-# ── Alert ──
-if prediction == 1:
-    st.error(f"⚠️ {department} department needs optimization! Risk: {probability*100:.1f}%")
-    st.markdown("### Recommended Actions")
-    if overtime_hours > 100:
-        st.warning("Overtime is too high — automate repetitive tasks")
-    if process_errors > 20:
-        st.warning("High error rate — implement quality control system")
-    if tech_tools_used < 3:
-        st.warning("Low tech adoption — introduce automation tools")
-    if profit_margin < 20:
-        st.warning("Low profit margin — review expense categories")
-else:
-    st.success(f"✅ {department} department is running efficiently! Risk: {probability*100:.1f}%")
+        profit_margin = (
+            (d['monthly_revenue'] - d['monthly_expenses']) / d['monthly_revenue'] * 100
+            if d['monthly_revenue'] > 0 else 0
+        )
 
-st.markdown("---")
+        dept_enc = le.transform([d['department']])[0]
 
-# ── Feature Importance ──
-st.subheader("What factors are driving inefficiency?")
+        input_df = pd.DataFrame([{
+            'department_enc': dept_enc,
+            'employees': d['employees'],
+            'monthly_revenue': d['monthly_revenue'],
+            'monthly_expenses': d['monthly_expenses'],
+            'overtime_hours': d['overtime_hours'],
+            'process_errors': d['process_errors'],
+            'customer_complaints': d['customer_complaints'],
+            'tech_tools_used': d['tech_tools_used'],
+            'profit_margin': profit_margin
+        }])
 
-features = [
-    'Department', 'Employees', 'Revenue', 'Expenses',
-    'Overtime', 'Errors', 'Complaints', 'Tech Tools', 'Profit Margin'
-]
-importance = model.feature_importances_
+        prediction = model.predict(input_df)[0]
+        probability = model.predict_proba(input_df)[0][1]
+        monthly_loss = int(probability * d['monthly_expenses'] * 0.2)
 
-fig1 = px.bar(
-    x=importance,
-    y=features,
-    orientation='h',
-    color=importance,
-    color_continuous_scale='Teal',
-    title='Feature Importance (What Drives Inefficiency)',
-    labels={'x': 'Importance Score', 'y': 'Factor'}
-)
-fig1.update_layout(showlegend=False)
-st.plotly_chart(fig1, use_container_width=True)
+        st.subheader("Business Optimization Report")
+        st.markdown(
+            f"**Company:** {d['company_name']} | "
+            f"**Manager:** {d['manager_name']} | "
+            f"**Department:** {d['department']} | "
+            f"**Date:** {datetime.today().strftime('%d %B %Y')}"
+        )
+        st.markdown("---")
 
-st.markdown("---")
+        k1, k2, k3, k4, k5 = st.columns(5)
+        k1.metric("Employees", d['employees'])
+        k2.metric("Monthly Revenue", f"Rs {d['monthly_revenue']:,}")
+        k3.metric("Monthly Expenses", f"Rs {d['monthly_expenses']:,}")
+        k4.metric("Profit Margin", f"{profit_margin:.1f}%")
+        k5.metric("Inefficiency Risk", f"{probability*100:.1f}%")
 
-# ── Historical Analysis ──
-st.subheader("Historical Business Data Analysis")
-df = pd.read_csv('business_data.csv')
+        st.markdown("---")
 
-col5, col6 = st.columns(2)
+        if prediction == 1:
+            st.error(f"WARNING: {d['department']} department is INEFFICIENT - Risk Level: {probability*100:.1f}%")
+        else:
+            st.success(f"GOOD: {d['department']} department is EFFICIENT - Risk Level: {probability*100:.1f}%")
 
-with col5:
-    dept_avg = df.groupby('department')['profit_margin'].mean().reset_index()
-    fig2 = px.bar(
-        dept_avg,
-        x='department',
-        y='profit_margin',
-        color='profit_margin',
-        color_continuous_scale='Greens',
-        title='Average Profit Margin by Department'
+        st.markdown("---")
+        st.subheader("Problem Analysis")
+
+        problems = []
+        solutions = []
+
+        if d['overtime_hours'] > 80:
+            problems.append(f"Overtime hours too high: {d['overtime_hours']} hrs")
+            solutions.append("Automate repetitive tasks using RPA tools")
+
+        if d['process_errors'] > 15:
+            problems.append(f"Process errors too high: {d['process_errors']} errors")
+            solutions.append("Implement quality control checklist system")
+
+        if d['customer_complaints'] > 10:
+            problems.append(f"Customer complaints high: {d['customer_complaints']} complaints")
+            solutions.append("Deploy AI chatbot for faster customer response")
+
+        if d['tech_tools_used'] < 3:
+            problems.append(f"Low tech adoption: only {d['tech_tools_used']} tools used")
+            solutions.append("Introduce project management and automation tools")
+
+        if profit_margin < 20:
+            problems.append(f"Low profit margin: {profit_margin:.1f}%")
+            solutions.append("Review and cut unnecessary expense categories")
+
+        if d['monthly_expenses'] > d['monthly_revenue']:
+            problems.append("Expenses exceed revenue - running at a loss")
+            solutions.append("Immediately audit and reduce operational costs")
+
+        if problems:
+            col_p, col_s = st.columns(2)
+            with col_p:
+                st.markdown("**Problems Found:**")
+                for p in problems:
+                    st.error(f"X  {p}")
+            with col_s:
+                st.markdown("**Recommended Solutions:**")
+                for s in solutions:
+                    st.success(f"OK  {s}")
+        else:
+            st.success("No major problems found. Department is well optimized.")
+
+        st.markdown("---")
+        st.subheader("Financial Summary")
+
+        f1, f2, f3, f4 = st.columns(4)
+        f1.metric(
+            "Monthly Profit/Loss",
+            f"Rs {d['monthly_revenue'] - d['monthly_expenses']:,}",
+            delta="Profit" if d['monthly_revenue'] > d['monthly_expenses'] else "Loss"
+        )
+        f2.metric("Annual Revenue", f"Rs {d['monthly_revenue']*12:,}")
+        f3.metric("Annual Expenses", f"Rs {d['monthly_expenses']*12:,}")
+        f4.metric("Monthly Loss due to Inefficiency", f"Rs {monthly_loss:,}")
+
+        st.markdown("---")
+        st.subheader("Visual Analysis")
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            fig_gauge = go.Figure(go.Indicator(
+                mode="gauge+number+delta",
+                value=probability * 100,
+                title={'text': "Inefficiency Risk %"},
+                delta={'reference': 50},
+                gauge={
+                    'axis': {'range': [0, 100]},
+                    'bar': {'color': "darkred" if probability > 0.5 else "green"},
+                    'steps': [
+                        {'range': [0, 40], 'color': "#d4edda"},
+                        {'range': [40, 70], 'color': "#fff3cd"},
+                        {'range': [70, 100], 'color': "#f8d7da"},
+                    ],
+                    'threshold': {
+                        'line': {'color': "red", 'width': 4},
+                        'thickness': 0.75,
+                        'value': 70
+                    }
+                }
+            ))
+            st.plotly_chart(fig_gauge)
+
+        with c2:
+            factors = {
+                'Employees': d['employees'],
+                'Overtime': d['overtime_hours'],
+                'Errors': d['process_errors'],
+                'Complaints': d['customer_complaints'],
+                'Tech Tools': d['tech_tools_used'],
+            }
+            fig_bar = px.bar(
+                x=list(factors.keys()),
+                y=list(factors.values()),
+                color=list(factors.values()),
+                color_continuous_scale='RdYlGn_r',
+                title='Your Department Input Factors',
+                labels={'x': 'Factor', 'y': 'Value'}
+            )
+            st.plotly_chart(fig_bar)
+
+        fig_rev = px.bar(
+            x=['Monthly Revenue', 'Monthly Expenses'],
+            y=[d['monthly_revenue'], d['monthly_expenses']],
+            color=['Monthly Revenue', 'Monthly Expenses'],
+            color_discrete_map={
+                'Monthly Revenue': '#1D9E75',
+                'Monthly Expenses': '#E24B4A'
+            },
+            title='Revenue vs Expenses'
+        )
+        st.plotly_chart(fig_rev)
+
+        features = [
+            'Department', 'Employees', 'Revenue', 'Expenses',
+            'Overtime', 'Errors', 'Complaints', 'Tech Tools', 'Profit Margin'
+        ]
+        importance_df = pd.DataFrame({
+            'Factor': features,
+            'Importance': model.feature_importances_
+        }).sort_values('Importance', ascending=True)
+
+        fig_imp = px.bar(
+            importance_df,
+            x='Importance',
+            y='Factor',
+            orientation='h',
+            color='Importance',
+            color_continuous_scale='Teal',
+            title='AI - What Factors Drive Inefficiency Most'
+        )
+        st.plotly_chart(fig_imp)
+
+        st.markdown("---")
+        st.subheader("Final Verdict")
+
+        if prediction == 1:
+            st.error(
+                f"{d['company_name']} - {d['department']} Department needs immediate optimization. "
+                f"Estimated monthly loss: Rs {monthly_loss:,}. Annual loss: Rs {monthly_loss*12:,}."
+            )
+        else:
+            st.success(
+                f"{d['company_name']} - {d['department']} Department is performing well "
+                f"with {profit_margin:.1f}% profit margin. Continue current practices."
+            )
+
+with tab3:
+    st.subheader("ROI Calculator - How Much Will Optimization Save?")
+    st.info("Enter your numbers to calculate exact savings.")
+
+    r1, r2 = st.columns(2)
+
+    with r1:
+        num_dept = st.number_input("Number of Departments", 1, 50, 5)
+        avg_expense = st.number_input("Average Monthly Expense (Rs)", 10000, 10000000, 200000, step=10000)
+        opt_pct = st.slider("Expected Optimization Percentage", 5, 40, 20)
+        tool_cost = st.number_input("One-time Tool Implementation Cost (Rs)", 0, 1000000, 50000, step=5000)
+
+    monthly_saving = num_dept * avg_expense * (opt_pct / 100)
+    annual_saving = monthly_saving * 12
+    payback_months = tool_cost / monthly_saving if monthly_saving > 0 else 0
+    three_year_roi = (annual_saving * 3) - tool_cost
+
+    with r2:
+        st.markdown("### Results")
+        st.metric("Monthly Savings", f"Rs {monthly_saving:,.0f}")
+        st.metric("Annual Savings", f"Rs {annual_saving:,.0f}")
+        st.metric("Payback Period", f"{payback_months:.1f} months")
+        st.metric("3-Year Net ROI", f"Rs {three_year_roi:,.0f}")
+
+    st.markdown("---")
+
+    months = list(range(1, 37))
+    cumulative = [monthly_saving * m - tool_cost for m in months]
+
+    fig_roi = px.line(
+        x=months,
+        y=cumulative,
+        markers=True,
+        title='3-Year Cumulative Savings Projection',
+        labels={'x': 'Month', 'y': 'Net Savings (Rs)'}
     )
-    st.plotly_chart(fig2, use_container_width=True)
+    fig_roi.add_hline(y=0, line_dash="dash", line_color="red", annotation_text="Break Even")
+    fig_roi.update_traces(line_color='#1D9E75', line_width=3)
+    st.plotly_chart(fig_roi)
 
-with col6:
-    fig3 = px.scatter(
-        df,
-        x='tech_tools_used',
-        y='inefficiency_score',
-        color='department',
-        size='employees',
-        title='Tech Adoption vs Inefficiency Score',
-        labels={
-            'tech_tools_used': 'Tech Tools Used',
-            'inefficiency_score': 'Inefficiency Score'
-        }
-    )
-    st.plotly_chart(fig3, use_container_width=True)
+    st.markdown("---")
+    st.subheader("Technology Stack")
 
-st.markdown("---")
-
-# ── ROI Calculator ──
-st.subheader("ROI Calculator — How much will optimization save?")
-
-col7, col8, col9 = st.columns(3)
-num_departments  = col7.number_input("Number of Departments", 1, 20, 5)
-avg_expense      = col8.number_input("Avg Monthly Expense (₹)", 50000, 1000000, 200000, step=10000)
-optimization_pct = col9.slider("Expected Optimization %", 5, 40, 20)
-
-monthly_saving = num_departments * avg_expense * (optimization_pct / 100)
-annual_saving  = monthly_saving * 12
-roi_months     = (50000 / monthly_saving) if monthly_saving > 0 else 0
-
-r1, r2, r3 = st.columns(3)
-r1.metric("Monthly Savings",  f"₹{monthly_saving:,.0f}")
-r2.metric("Annual Savings",   f"₹{annual_saving:,.0f}")
-r3.metric("Payback Period",   f"{roi_months:.1f} months")
-
-
-months = list(range(1, 13))
-cumulative = [monthly_saving * m for m in months]
-fig4 = px.line(
-    x=months,
-    y=cumulative,
-    markers=True,
-    title='Cumulative Annual Savings Projection',
-    labels={'x': 'Month', 'y': 'Cumulative Savings (₹)'}
-)
-fig4.update_traces(line_color='#1D9E75', line_width=3)
-st.plotly_chart(fig4, use_container_width=True)
-
-st.markdown("---")
-
-
-st.subheader("Technology Stack (30% weightage)")
-t1, t2, t3, t4 = st.columns(4)
-t1.info("**ML Model**\nGradient Boosting Classifier")
-t2.info("**Frontend**\nStreamlit Dashboard")
-t3.info("**Visualization**\nPlotly Interactive Charts")
-t4.info("**Data**\nPandas + NumPy Pipeline")
-
-st.caption(
-    "Model accuracy: 90%+ | "
-    "Explainable AI via feature importance | "
-    "Real-time prediction | "
-    "ROI calculator built-in"
-)
+    t1, t2, t3, t4 = st.columns(4)
+    t1.info("ML Model\nGradient Boosting\n93% Accuracy")
+    t2.info("Frontend\nStreamlit\nLive Dashboard")
+    t3.info("Charts\nPlotly\nInteractive")
+    t4.info("Data\nPandas + NumPy\nReal-time Pipeline")
